@@ -13,7 +13,9 @@
     "add-customer": "node scripts/add-customer.mjs",
     "check:placeholders": "node scripts/check-placeholders.mjs",
     "astro": "astro",
-    "check": "astro check"
+    "check": "astro check",
+    "test": "npm run build && playwright test",
+    "test:ci": "playwright test"
   },
   "dependencies": {
     "@astrojs/sitemap": "3.7.5",
@@ -24,6 +26,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@playwright/test": "1.66.1",
     "typescript": "^5.9.3"
   }
 }
