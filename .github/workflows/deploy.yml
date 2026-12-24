@@ -1,11 +1,15 @@
-# Builds the site and publishes it on GitHub Pages on every push to main (the custom domain is set in Settings › Pages),
-# and again every night just after midnight in India, so a notice leaves the site the day after its showUntil day.
+# Builds the site, tests the built pages (npm run test:ci - Playwright, see CLAUDE.md) and publishes it on GitHub Pages
+# on every push to main (the custom domain is set in Settings › Pages), and again every night just after midnight in
+# India, so a notice leaves the site the day after its showUntil day. A failing test stops the deploy (the live site
+# stays as it was). A pull request into main runs the build and the tests only: nothing is uploaded or published.
 # Google Analytics and Search Console switch on from the repository's variables (Settings › Secrets and variables ›
 # Actions › Variables): GA_ID (G-XXXXXXX) and GOOGLE_SITE_VERIFICATION - both optional.
 name: Deploy
 
 on:
   push:
+    branches: [main]
+  pull_request:
     branches: [main]
   schedule:
     - cron: '35 18 * * *' # 00:05 in India
@@ -17,8 +21,9 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  # deploys queue one after another; a pull request's newer push replaces its older run
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -40,12 +45,25 @@ jobs:
         env:
           PUBLIC_GA_ID: ${{ vars.GA_ID }}
           PUBLIC_GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
+      # the tests run against this dist/ - the very files that get published
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:ci
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
       - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
         with:
           path: dist
 
   deploy:
     needs: build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
